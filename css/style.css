@@ -26,21 +26,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1a1a; col
 #shield-text { font-size: 15px; font-weight: 600; }
 #hud-shield.broken { border-color: var(--red); }
 #hud-shield.broken #shield-text { color: var(--red); }
-#stats {
-  position: absolute; right: 24px; top: 20px; display: flex; gap: 18px; font-size: 15px;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px;
-}
-#stats b { font-size: 20px; margin-left: 4px; font-variant-numeric: tabular-nums; }
 #crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255,255,255,0.85); box-shadow: 0 0 0 2px rgba(0,0,0,0.35); }
-#toast {
-  position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%) scale(0.9); opacity: 0;
-  font-size: 22px; font-weight: 700; padding: 10px 22px; border-radius: 10px; background: var(--panel);
-  transition: opacity 0.15s, transform 0.15s; white-space: nowrap;
-}
-#toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-#toast.parry { font-size: 34px; color: #ffe39a; background: rgba(40, 30, 10, 0.7); letter-spacing: 0.1em; }
-#toast.warn { color: #ffd0c4; border: 1px solid var(--red); }
-#toast.good { color: #d8f5c4; }
 #corner { position: absolute; left: 24px; top: 20px; font-size: 13px; color: var(--dim); background: var(--panel); padding: 6px 12px; border-radius: 8px; }
 
 #dead {
@@ -48,8 +34,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1a1a; col
   background: radial-gradient(ellipse at center, rgba(120,0,0,0.1) 30%, rgba(90,0,0,0.6) 100%);
 }
 #dead.show { opacity: 1; }
-#dead div { font-size: 40px; font-weight: 700; text-align: center; text-shadow: 0 2px 10px #000; }
-#dead small { display: block; font-size: 16px; font-weight: 400; margin-top: 8px; }
 
 /* ---- 重ねる画面 ---- */
 .overlay { position: fixed; inset: 0; display: none; place-items: center; background: rgba(12, 12, 10, 0.55); }
@@ -109,8 +93,6 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
 }
 #progress b { font-size: 22px; color: var(--gold); font-variant-numeric: tabular-nums; }
 #progress small { margin-left: 12px; color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; }
-#stats .amulet b { color: #ffe08a; }
-#toast.section { font-size: 30px; letter-spacing: 0.12em; color: var(--gold); }
 
 /* ---- 持っている能力（右下） ---- */
 #abil-list { position: absolute; right: 24px; bottom: 24px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
@@ -193,9 +175,9 @@ body.mp #mp-leave { display: inline-block; }
 body:not(.mp) #mp-timer, body:not(.mp) #mp-team { display: none; }
 #keeper { display: none; }
 body.ghost.mp #keeper { display: block; }
-body.ghost #hud-shield, body.ghost #stats, body.ghost #progress, body.ghost #abil-list { display: none; }
+body.ghost #hud-shield, body.ghost #progress, body.ghost #abil-list { display: none; }
 #k-top { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 18px; font-size: 16px; font-weight: 600; white-space: nowrap; }
-#k-msg { position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); font-size: 16px; font-weight: 600; text-shadow: 0 1px 4px #000, 0 0 2px #000; white-space: nowrap; }
+#k-msg { position: absolute; left: 50%; bottom: 152px; transform: translateX(-50%); font-size: 16px; font-weight: 600; text-shadow: 0 1px 4px #000, 0 0 2px #000; white-space: nowrap; }
 #k-bar { position: absolute; left: 50%; top: calc(50% + 60px); width: 180px; height: 8px; margin-left: -90px; background: rgba(0, 0, 0, 0.5); border-radius: 4px; overflow: hidden; }
 #k-bar i { display: block; height: 100%; width: 0; background: var(--gold); }
 #k-bar.wait { opacity: 0.45; }
@@ -205,3 +187,30 @@ body.ghost #hud-shield, body.ghost #stats, body.ghost #progress, body.ghost #abi
 #k-pal b { color: var(--dim); } #k-pal i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 #k-pal em { margin-left: auto; font-style: normal; font-weight: 700; color: var(--gold); }
 #k-help { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); font-size: 13px; background: var(--panel); border-radius: 8px; padding: 6px 14px; white-space: nowrap; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; }
+body:not([data-phase="place"]) #k-msg { bottom: 62px; }
+
+/* ---- ロビー ---- */
+#lobby-bar, #lobby-use { display: none; position: absolute; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; white-space: nowrap; }
+body.lobby #lobby-bar { display: flex; align-items: baseline; gap: 14px; top: 18px; padding: 8px 18px; font-size: 14px; }
+#lobby-bar b { font-size: 20px; color: var(--gold); }
+#lobby-bar small { color: var(--dim); }
+body.lobby #lobby-use { display: flex; align-items: center; gap: 10px; bottom: 40px; padding: 10px 18px; font-size: 16px; font-weight: 600; }
+body.lobby:has(.overlay.show) #lobby-use { display: none; }
+#lobby-use b { background: var(--ink); color: #2a2010; border-radius: 5px; padding: 1px 9px; }
+body.lobby #hud-shield, body.lobby #progress, body.lobby #abil-list, body.lobby #mp-team, body.lobby #mp-timer, body.lobby #crosshair { display: none; }
+body.lobby #room { background: linear-gradient(90deg, rgba(12, 12, 10, 0.6), rgba(12, 12, 10, 0) 75%); place-items: center start; padding-left: 24px; }
+body.lobby #room .btns { flex-wrap: wrap; }
+#room-in .btns button { padding: 12px 20px; }
+body:not(.lobby) #room-walk, body:not(.lobby) #room-look { display: none; }
+#look { background: none; place-items: center end; padding-right: 24px; cursor: grab; }
+#look .card { max-width: 430px; padding: 22px 26px; cursor: default; max-height: calc(100vh - 32px); overflow-y: auto; }
+#look h3 { margin: 12px 0 6px; font-size: 14px; display: flex; gap: 10px; align-items: baseline; }
+#look h3 small { font-weight: 400; color: var(--dim); }
+.look-row > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.look-row button { padding: 0; border: 2px solid var(--line); border-radius: 8px; height: 34px; }
+.look-row .sw { width: 34px; background: var(--c); }
+.look-row .tx { padding: 0 11px; font-size: 14px; font-weight: 600; background: transparent; color: var(--ink); }
+.look-row button[aria-pressed="true"] { border-color: var(--focus); box-shadow: 0 0 0 2px var(--focus); }
+.look-row .tx[aria-pressed="true"] { background: var(--gold); color: #2a2010; }
+#look .btns { margin-top: 18px; }
+#look .btns button { padding: 10px 24px; }

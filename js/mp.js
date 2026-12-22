@@ -20,6 +20,10 @@
   const S = (MP.S = { mode: 'coop', keeper: 'p0', place: 300, limit: 600 }); // 部屋の設定（部屋を作った人が決める）
   let phase = 'none', simId = 'p0', t0 = 0, limit = 0, shotNo = 0, sendT = 0, hudT = 0, goalSent = false, order = [];
   const now = () => performance.now() / 1000;
+  // 見た目（js/look.js）。自分のはブラウザに保存し、みんなのは届いた物を覚えておく
+  const LK = SB.Look, looks = {};
+  let myLook = null;
+  const loadLook = () => { let o = null; try { o = JSON.parse(localStorage.getItem('shieldback.look') || 'null'); } catch (e) {} return LK.clean(o, N.myId); };
   const nameOf = (id) => { const r = N.roster.find((x) => x.id === id); return r ? r.name : '？'; };
   const left = () => Math.max(0, limit - (now() - t0));
   const isKeeper = () => S.mode === 'vs' && S.keeper === N.myId;
@@ -39,13 +43,15 @@
     if (busy) return; busy = true; err(''); $('room-note').textContent = 'つないでいます…'; render();
     try { await fn(); } catch (e) { err(e.message); }
     busy = false; $('room-note').textContent = ''; render();
+    if (N.role) enterLobby();
     if ($('room').classList.contains('show')) (N.role ? $('room-copy') : $('mp-word')).focus();
   }
   MP.connect = connect;
   function leave() {
     if (N.role) N.leave();
+    if (phase === 'lobby') exitLobby();
     if (phase !== 'none') { setTimeout(() => location.reload(), 250); return; } // 遊んでいる途中で抜けたら、最初の画面から
-    GM.setTeamColor(null); GM.showOverlay('title'); err('');
+    GM.showOverlay('title'); err(''); $('mp-btn').focus();
   }
   $('mp-leave').addEventListener('click', (e) => { e.stopPropagation(); leave(); });
   const setMode = (m) => { if (N.role !== 'host') return; S.mode = m; share(); };
@@ -78,16 +84,17 @@
     const sel = $('set-keeper'); sel.innerHTML = ''; N.roster.forEach((r) => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; sel.appendChild(o); });
     sel.value = S.keeper; $('set-place').value = String(S.place); $('set-limit').value = String(S.limit);
     for (const id of ['set-keeper', 'set-place', 'set-limit']) $(id).disabled = !host;
-    $('room-start').hidden = !host; $('room-start').disabled = N.roster.length < 2;
+    $('room-start').hidden = !host; $('room-walk').className = $('room-look').className = 'ghost'; if (!host) $('room-walk').className = ''; $('room-start').disabled = N.roster.length < 2;
     $('room-wait').textContent = host ? (N.roster.length < 2 ? '友達に合言葉を伝えて、入ってくるのを待ってください。' : '') : `${nameOf('p0')} が始めるのを待っています…`;
   }
   N.onRoster = (list) => {
-    if (N.role === 'host' && phase === 'none') share();
-    if (phase !== 'none' && phase !== 'over') [...remotes].forEach((r) => { if (!list.some((x) => x.id === r.id)) { GM.toast(`${r.name} が抜けた`, 'warn', 2); GM.removeRemote(r.id); } });
-    if (N.myId) GM.setTeamColor(N.myId);
-    render();
+    for (const id in looks) if (!list.some((x) => x.id === id)) delete looks[id];
+    if (N.role === 'host' && (phase === 'none' || phase === 'lobby')) share();
+    if (phase === 'lobby') syncLobby(); else sendLook();
+    if (phase === 'play' || phase === 'place') [...remotes].forEach((r) => { if (!list.some((x) => x.id === r.id)) { GM.removeRemote(r.id); } });
+    render(); if (phase === 'lobby' && $('room').classList.contains('show') && document.activeElement === document.body) $('room-walk').focus();
   };
-  N.onRoomError = (m) => { if (phase === 'none') err(m); };
+  N.onRoomError = (m) => { if (phase === 'none' || phase === 'lobby') err(m); };
   N.onLeave = (id) => {
     if (phase !== 'place' && phase !== 'play') return;
     if (S.mode === 'vs' && id === S.keeper) finish({ win: 'abort', why: '敵を置く人が抜けたので、終わりにしました' });
@@ -96,11 +103,85 @@
   N.onClosed = () => {
     if (S.mode === 'coop' && phase === 'play') {
       // 協力: 部屋主が抜けたら、敵の動きを自分で受け持って、ひとりで続ける
-      phase = 'none'; stopNet(); GM.toast('部屋主が抜けた。ここからはひとりで続けます', 'warn', 3.5); return;
+      phase = 'none'; stopNet(); GM.pauseWith('部屋主が抜けました', 'ここからはひとりで続けます。画面をクリックすると続きます。'); return;
     }
     if (phase === 'place' || phase === 'play') { showEnd({ win: 'abort', why: '部屋主との通信が切れました' }); return; }
     if (phase === 'over') return;
+    if (phase === 'lobby') { exitLobby(); GM.showOverlay('room'); }
     err('部屋が閉じられました。'); render();
+  };
+
+  // ================= ロビー（城の中庭に集まる） =================
+  const sendLook = () => { if (N.role && myLook) N.send({ t: 'look', l: LK.pack(myLook) }); };
+  let near = null, lookAng = 0, mateList = '';
+  function enterLobby() {
+    [...remotes].forEach((r) => GM.removeRemote(r.id));
+    MP.on = true; MP.sim = false; MP.waiting = false; simId = ''; sendT = 0; near = null; mateList = '';
+    GM.lockCfg(true); GM.background(true); leaveBody(); GM.setLobby(true); GM.resetRun({ enemies: false, ghost: false });
+    myLook = loadLook(); GM.setLook(myLook);
+    const p = world.lobby.start(Math.max(0, +String(N.myId).slice(1) || 0)); GM.putPlayer(p.x, p.z, 0);
+    GM.begin(); document.body.classList.add('mp'); setPhase('lobby', 0);
+    if (N.role === 'host') { N.locked = false; share(); }
+    syncLobby(); GM.showOverlay('room'); render();
+  }
+  function exitLobby() {
+    stopNet(); GM.setLobby(false); phase = 'none'; document.body.dataset.phase = 'none'; myLook = null;
+    if (document.pointerLockElement) document.exitPointerLock();
+    GM.setLook(null); GM.resetRun({ enemies: true, ghost: false }); GM.toTitle();
+  }
+  // 部屋にいる人の騎士を並べる（入った・抜けた・名前が届いた）
+  function syncLobby() {
+    [...remotes].forEach((r) => { if (!N.roster.some((x) => x.id === r.id && x.name === r.name)) GM.removeRemote(r.id); });
+    for (const r of N.roster) if (r.id !== N.myId && !remotes.some((x) => x.id === r.id)) GM.addRemote(r.id, r.name, looks[r.id]);
+    sendLook(); // 新しく入った人にも届くように、毎回送る
+  }
+  // マウスの固定がとけた: 見た目の画面でなければ、部屋のメニューを出す
+  MP.menu = () => { if (!$('look').classList.contains('show')) { GM.showOverlay('room'); render(); $('room-walk').focus(); } };
+  MP.use = () => { if (!near) return; if (near.id === 'look') openLook(); else { MP.menu(); document.exitPointerLock(); } };
+  function lobbyHud() {
+    const s = world.lobby.spots.find((q) => Math.hypot(player.pos.x - q.x, player.pos.z - q.z) < 2) || null;
+    if (s !== near) { near = s; $('lobby-use').hidden = !s; if (s) $('lobby-text').textContent = s.text; }
+    const t = `${N.roomCode}|${N.roster.length}|${S.mode}`; if (t === mateList) return; mateList = t;
+    $('lobby-code').textContent = N.roomCode; $('lobby-info').textContent = `${N.roster.length} / ${N.MAX_PLAYERS} 人・${S.mode === 'vs' ? '対戦プレイ' : '協力プレイ'}`;
+  }
+  $('room-walk').addEventListener('click', () => GM.lockPointer());
+  $('room-look').addEventListener('click', () => openLook());
+
+  // ---- 見た目を変える画面 ----
+  function openLook() {
+    for (const k in keys) keys[k] = false;
+    // 庭の中央を向いて立つ（カメラが壁に入らないように）
+    const dx = -player.pos.x, dz = world.lobby.z - player.pos.z; if (Math.hypot(dx, dz) > 3) player.yaw = view.yaw = Math.atan2(-dx, -dz);
+    lookAng = 0.55; buildLook(); GM.showOverlay('look'); if (document.pointerLockElement) document.exitPointerLock();
+    $('look-done').focus();
+  }
+  function buildLook() {
+    const box = $('look-rows'); box.innerHTML = '';
+    for (const r of LK.ROWS) {
+      const g = document.createElement('div'); g.className = 'look-row'; g.setAttribute('role', 'group'); g.setAttribute('aria-label', r.label);
+      const h = document.createElement('h3'), now = document.createElement('small'), bar = document.createElement('div'); h.textContent = r.label; h.appendChild(now); g.append(h, bar); box.appendChild(g);
+      const btns = r.list.map((it, i) => {
+        const b = document.createElement('button'); b.type = 'button'; b.dataset.key = r.key; b.dataset.i = i; b.setAttribute('aria-label', `${r.label}: ${it.name}`);
+        if (it.css) { b.className = 'sw'; b.style.setProperty('--c', it.css); b.title = it.name; } else { b.className = 'tx'; b.textContent = it.name; }
+        b.addEventListener('click', () => { myLook[r.key] = i; mark(); changed(); }); bar.appendChild(b); return b;
+      });
+      const mark = () => { btns.forEach((b, i) => b.setAttribute('aria-pressed', String(myLook[r.key] === i))); now.textContent = r.list[myLook[r.key]].name; }; mark();
+    }
+  }
+  function changed() { try { localStorage.setItem('shieldback.look', JSON.stringify(myLook)); } catch (e) {} GM.setLook(myLook); sendLook(); }
+  $('look-done').addEventListener('click', () => { GM.showOverlay('room'); $('room-walk').focus(); GM.lockPointer(); });
+  $('look-turn').addEventListener('click', () => { lookAng += Math.PI; });
+  let drag = false;
+  $('look').addEventListener('pointerdown', (e) => { drag = e.target === $('look'); });
+  addEventListener('pointerup', () => { drag = false; });
+  addEventListener('pointermove', (e) => { if (drag) lookAng -= e.movementX * 0.01; });
+  // 見た目の画面では、騎士を前から映す（右のメニューのぶん、少し左に寄せる）
+  let camAng = 0;
+  MP.lookCamera = function (camera) {
+    if (!$('look').classList.contains('show')) { camAng = lookAng; return false; }
+    camAng += (lookAng - camAng) * 0.2; const a = player.yaw + camAng, d = 3.5, p = player.pos, sx = -Math.sin(a), sz = -Math.cos(a), k = Math.min(1.1, 0.62 * camera.aspect * 0.8);
+    camera.position.set(p.x + sx * d, p.y + 1.45, p.z + sz * d);
+    camera.lookAt(p.x + sz * k, p.y + 0.95, p.z - sx * k); return true;
   };
 
   // ================= 始める・終わる =================
@@ -118,12 +199,12 @@
     readSet(m.s); order = m.ids; simId = S.mode === 'vs' ? S.keeper : 'p0';
     [...remotes].forEach((r) => GM.removeRemote(r.id));
     MP.on = true; MP.sim = simId === N.myId; shotNo = 0; goalSent = false; sendT = 0;
-    GM.lockCfg(true); GM.setTeamColor(N.myId); GM.background(true);
+    GM.lockCfg(true); GM.setLobby(false); GM.setLook(myLook || (myLook = loadLook())); GM.background(true);
     const vs = S.mode === 'vs', keeper = isKeeper();
     leaveBody(); cam.set(0, 14, 14); mode = 'free'; placedN = 0; pick = 0; tower = 0; mouseDown = false;
     GM.resetRun({ enemies: !vs, ghost: keeper });
     if (keeper) { view.yaw = 0; view.pitch = -0.45; }
-    for (const r of N.roster) if (r.id !== N.myId && order.includes(r.id) && !(vs && r.id === S.keeper)) GM.addRemote(r.id, r.name);
+    for (const r of N.roster) if (r.id !== N.myId && order.includes(r.id) && !(vs && r.id === S.keeper)) GM.addRemote(r.id, r.name, looks[r.id]);
     GM.begin(); document.body.classList.add('mp');
     setPhase(vs ? 'place' : 'play', vs ? S.place : 0);
     if (vs && !keeper) { MP.waiting = true; GM.showOverlay('wait'); $('wait-who').textContent = `${nameOf(S.keeper)} が敵を置いています`; }
@@ -133,6 +214,7 @@
   function setPhase(p, sec) { phase = p; t0 = now(); limit = sec; document.body.dataset.phase = p; }
   // 画面に入る（マウスを固定する）。ブラウザの決まりで、クリックしていない人は最初に 1 回クリックがいる
   function enterView(text) {
+    if (document.pointerLockElement) { GM.showOverlay(null); return; } // ロビーを歩いていた人は、そのまま始まる
     $('pause-title').textContent = text; $('pause-text').textContent = '画面をクリックすると始まります。';
     GM.showOverlay('pause'); GM.lockPointer();
   }
@@ -154,15 +236,15 @@
     $('clear-title').textContent = h; $('clear-sub').textContent = sub;
     const rows = [['かかった時間', GM.fmtT(used)]];
     if (vs && keeper) rows.push(['倒した回数', `${kills} 回`], ['残った敵', `${archers.filter((a) => a.placed && a.alive).length} / ${archers.filter((a) => a.placed).length}`]);
-    else rows.push(['自分が倒れた回数', `${st.deaths} 回`], ['盾で防いだ矢', `${st.blocked} 本（はじき ${st.parried} 回）`], ['自分が倒した敵', `${st.archersDown} 人`]);
+    else rows.push(['自分が倒れた回数', `${st.deaths} 回`], ['盾で防いだ矢', `${st.blocked} 本`], ['自分が倒した敵', `${st.archersDown} 人`]);
     $('clear-stats').innerHTML = rows.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
-    $('clear-again').hidden = true; $('clear-room').hidden = false; $('clear-room').textContent = N.role ? '部屋に戻る' : 'タイトルに戻る';
+    $('clear-again').hidden = true; $('clear-room').hidden = false; $('clear-room').textContent = N.role ? 'ロビーに戻る' : 'タイトルに戻る';
     $('clear').classList.add('show'); $('clear-room').focus();
     kills = 0;
   }
   $('clear-room').addEventListener('click', () => {
     if (!N.role) { location.reload(); return; }
-    phase = 'none'; $('clear').classList.remove('show'); stopNet(); GM.toTitle(); GM.showOverlay('room'); if (N.role === 'host') { N.locked = false; share(); } render();
+    $('clear').classList.remove('show'); stopNet(); enterLobby(); $('room-walk').focus();
   });
 
   // ================= 知らせを送る =================
@@ -172,11 +254,10 @@
   MP.tellShot = (a, k, p, v, o) => N.send({ t: 'sh', a: a ? a.id : '', k, p: [r3(p.x), r3(p.y), r3(p.z)], v: [r3(v.x), r3(v.y), r3(v.z)], n: o.ni, T: o.T, to: o.to, z: o.maxZ });
   MP.tellDraw = (a) => N.send(a.state === 'draw' ? { t: 'ad', a: a.id, g: a.ctl ? '' : a.tgt === player ? N.myId : a.tgt ? a.tgt.id : '', d: r2(a.need || 1) } : { t: 'ax', a: a.id });
   MP.tellHit = (n, r, p, v) => N.send({ t: 'hit', n, r, p: p && [r3(p.x), r3(p.y), r3(p.z)], v: v && [r3(v.x), r3(v.y), r3(v.z)] });
-  MP.died = () => { $('dead-sub').textContent += `　${MP.respawnSec} 秒後にチェックポイントから復活`; };
   function sendState() {
-    if (!player.ghost && phase === 'play') {
+    if (!player.ghost && (phase === 'play' || phase === 'lobby')) {
       const q = player.pos, s = GM.shieldInfo();
-      N.send({ t: 'ps', s: [r2(q.x), r2(q.y), r2(q.z), r2(player.vel.x + player.knock.x), r2(player.vel.z + player.knock.z), r2(player.yaw), r2(view.yaw), r2(view.pitch), player.guardHeld ? 1 : 0, s.bash ? 1 : 0, player.dead ? 1 : 0, s.broken ? 1 : 0, s.n, SB.Abil.drawMul(), r2(s.r)] }, true);
+      N.send({ t: 'ps', s: [r2(q.x), r2(q.y), r2(q.z), r2(player.vel.x + player.knock.x), r2(player.vel.z + player.knock.z), r2(player.yaw), r2(view.yaw), r2(view.pitch), player.guardHeld ? 1 : 0, s.bash ? 1 : 0, player.dead ? 1 : 0, s.broken ? 1 : 0, s.n, SB.Abil.drawMul(), r2(s.r), phase === 'lobby' ? 1 : 0] }, true);
     }
     if (MP.sim) {
       const l = archers.filter((a) => a.alive && !a.off && ((a.pursuer && a.spawned) || a.ctl)).map((a) => [a.id, r2(a.x), r2(a.y), r2(a.z), r2(a.root.rotation.y), a.ctl ? r2(view.pitch) : 0, a.ctl ? 1 : 0, a.aimP ? r2(a.aimP.x) : 0, a.aimP ? r2(a.aimP.z) : 0]);
@@ -194,10 +275,11 @@
       case 'end': if (fromHost && (play || phase === 'place')) showEnd(m); return;
       case 'goal': if (play && f !== S.keeper || (play && S.mode === 'coop')) finish({ win: 'attack', who: f }); return;
       case 'placed': if (S.mode === 'vs' && f === S.keeper && phase === 'place') startRaid(m.l); return;
+      case 'look': { const r = remotes.find((x) => x.id === f); looks[f] = LK.unpack(m.l, f); if (r) GM.setRemoteLook(r, looks[f]); return; }
       case 'ps': {
-        const r = remotes.find((x) => x.id === f); if (!r || !play || !vec(m.s, 15)) return;
+        const r = remotes.find((x) => x.id === f); if (!r || !vec(m.s, 16) || !(m.s[15] ? phase === 'lobby' : play)) return;
         const was = r.dead; GM.setRemote(r, m.s);
-        if (r.dead && !was) { if (player.ghost) { kills++; GM.toast(`${r.name} を倒した！`, 'good', 1.6); } else GM.toast(`${r.name} が倒れた`, 'warn', 1.4); }
+        if (r.dead && !was) { if (player.ghost) { kills++; } }
         return;
       }
       case 'hit': { const r = remotes.find((x) => x.id === f); if (r && play) GM.remoteHit(r, num(m.n), String(m.r), vec(m.p, 3) && m.p, vec(m.v, 3) && m.v); return; }
@@ -205,7 +287,6 @@
         const a = find(m.a); if (!a || !play || !a.alive) return;
         const mine = a.ctl; if (mine) leaveBody();
         GM.killArcher(a, { x: vec(m.d, 2) ? m.d[0] : 0, z: vec(m.d, 2) ? m.d[1] : 1 });
-        if (player.ghost) GM.toast(mine ? '憑依していた敵が倒された！' : `${TYPES[a.typeKey].label} が倒された`, 'warn', 1.6);
         return;
       }
     }
@@ -223,7 +304,7 @@
     else if (m.t === 'en' && Array.isArray(m.l)) for (const e of m.l) {
       const a = Array.isArray(e) && find(e[0]); if (!a || !a.alive || !vec(e.slice(1), 8)) continue;
       a.np = { x: e[1], y: e[2], z: e[3], ry: e[4] };
-      if (a.pursuer && !a.spawned) { a.spawned = true; a.root.visible = true; a.x = e[1]; a.y = e[2]; a.z = e[3]; GM.toast('後ろから追っ手が来た！', 'warn', 1.8); }
+      if (a.pursuer && !a.spawned) { a.spawned = true; a.root.visible = true; a.x = e[1]; a.y = e[2]; a.z = e[3]; }
       a.manual = !!e[6];
       if (a.manual) {
         a.aimP = a.aimP || new V3();
@@ -238,7 +319,7 @@
     if (phase === 'place' && isKeeper() && left() <= 0) MP.placeDone();
     if (phase === 'play' && S.mode === 'vs' && left() <= 0) finish({ win: 'defend' });
     sendT -= dt; if (sendT <= 0) { sendT = 0.05; sendState(); }
-    hudT -= dt; if (hudT <= 0) { hudT = 0.2; hud(); }
+    hudT -= dt; if (hudT <= 0) { hudT = 0.2; if (phase === 'lobby') lobbyHud(); else hud(); }
   };
   function hud() {
     const t = Math.ceil(left()), txt = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
@@ -306,7 +387,7 @@
     a.root.rotation.y = Math.PI; return a; // 攻めてくる側を向いて待つ
   }
   MP.placeAt = function (type, s, tw) {
-    const w = why(s, type, tw); if (w) { GM.toast(w, 'warn', 1.0); return w; }
+    const w = why(s, type, tw); if (w) { return w; }
     const a = put({ id: 'q' + ++placedN, type, x: r2(s.x), y: r3(s.y), z: r2(s.z), tw }); GM.AU.pickup(); refreshKeeper(); a.dot = dot(a); return '';
   };
   // 置いた敵の印（壁ごしでも見える小さな光）
@@ -328,7 +409,7 @@
       put({ id: String(e[0]).slice(0, 8), type: e[1], x: e[2], y: e[3], z: e[4], tw: Math.max(0, Math.min(6, e[5])) });
     }
     MP.waiting = false; mark.visible = false; setPhase('play', S.limit); GM.stats.time = 0;
-    if (isKeeper()) { if (!document.pointerLockElement) $('pause-title').textContent = '攻略が始まりました'; GM.toast('攻略が始まった！ 敵をクリックすると憑依する', 'section', 3); refreshKeeper(); } else enterView('攻略、開始！');
+    if (isKeeper()) { if (!document.pointerLockElement) $('pause-title').textContent = '攻略が始まりました'; refreshKeeper(); } else enterView('攻略、開始！');
   }
 
   // ---- 憑依 ----
@@ -463,6 +544,7 @@
   MP.ready = () => { $('mp-btn').disabled = false; };
   // 確かめるための入口（tests/run-mp.js から使う）
   MP.test = {
+    looks, look: () => myLook, openLook, near: () => near && near.id,
     info: () => ({ phase, on: MP.on, sim: MP.sim, simId, me: N.myId, mode, left: left(), body: body && { id: body.id, x: body.x, y: body.y, z: body.z, home: body.home, state: body.state, pull: body.pull }, spent: spent(), budget: order.length ? budget() : 0, waiting: !!MP.waiting }),
     possess: (id) => enterBody(find(id)), free: leaveBody, hop, why, lookSpot: () => { GM.viewDir(dir); return lookSpot(); }, cam: (x, y, z, yaw, pitch) => { cam.set(x, y, z); view.yaw = yaw; view.pitch = pitch; }, hold: (on) => { mouseDown = on; }, setLimit: (s) => { limit = s; t0 = now(); }, settings: (o) => { Object.assign(S, o); share(); },
   };

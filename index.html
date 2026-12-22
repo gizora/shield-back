@@ -17,7 +17,6 @@
     <div id="pips"></div>
     <div id="shield-text"></div>
   </div>
-  <div id="stats"></div>
   <div id="progress"></div>
   <div id="abil-list"></div>
   <div id="mp-timer"></div>
@@ -30,11 +29,12 @@
     <div id="k-help"></div>
   </div>
   <div id="crosshair"></div>
-  <div id="toast"></div>
+  <div id="lobby-bar">合言葉 <b id="lobby-code"></b><span id="lobby-info"></span><small>Esc メニュー</small></div>
+  <div id="lobby-use" hidden><b>E</b><span id="lobby-text"></span></div>
   <div id="corner"><span id="fps">— fps</span> · Tab 調整</div>
 </div>
 
-<div id="dead"><div>倒れた…<small id="dead-sub"></small></div></div>
+<div id="dead"></div>
 
 <section id="title" class="overlay show">
   <div class="card">
@@ -83,11 +83,19 @@
         <label>攻略の時間<select id="set-limit"><option value="300">5 分</option><option value="600">10 分</option><option value="900">15 分</option></select></label>
       </div>
       <p id="room-wait" class="note"></p>
-      <div class="btns"><button id="room-start">始める</button></div>
+      <div class="btns"><button id="room-start">始める</button><button id="room-walk" class="ghost">ロビーを歩く</button><button id="room-look" class="ghost">見た目を変える</button></div>
     </div>
     <p id="room-note" class="note" role="status"></p>
     <p id="room-err" role="alert"></p>
     <button id="room-back" class="ghost">戻る</button>
+  </div>
+</section>
+
+<section id="look" class="overlay" aria-label="見た目を変える">
+  <div class="card">
+    <h2>見た目を変える</h2>
+    <div id="look-rows"></div>
+    <div class="btns"><button id="look-done">決定</button><button id="look-turn" class="ghost">うしろを見る</button></div>
   </div>
 </section>
 
@@ -139,8 +147,10 @@
 <script src="js/char-data.js"></script>
 <script src="js/chars.js"></script>
 <script src="js/core.js"></script>
+<script src="js/look.js"></script>
 <script src="js/abilities.js"></script>
 <script src="js/world-stage.js"></script>
+<script src="js/world-lobby.js"></script>
 <script src="js/net.js"></script>
 <script src="js/game.js"></script>
 <script src="js/mp.js"></script>

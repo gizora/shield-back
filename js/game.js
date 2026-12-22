@@ -497,38 +497,20 @@
 
   // ================= 盾 =================
   const shield = { h: null, broken: false, damage: 0, r: BASE_R, pos: new V3(), quat: new Q(), normal: new V3(0, 0, -1), stuck: [], cracks: [], localM: null };
-  const faceCanvas = document.createElement('canvas'); faceCanvas.width = faceCanvas.height = 256;
-  const faceTex = new THREE.CanvasTexture(faceCanvas); faceTex.encoding = THREE.sRGBEncoding;
+  const LK = SB.Look, FACE_R = LK.FACE_R;
+  let heroLook = LK.base('p0');
+  const face = LK.faceTexture(), faceTex = face.t;
   const shieldMats = [M.metalDark, new THREE.MeshLambertMaterial({ map: faceTex }), M.wood];
-  function makeShieldVisual(mats) {
-    const g = new THREE.Group();
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(BASE_R, BASE_R, SHIELD_HT * 2, 24), mats || shieldMats); disc.castShadow = true; g.add(disc);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(BASE_R, 0.028, 4, 28), M.metal); rim.rotation.x = Math.PI / 2; g.add(rim);
-    const boss = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), M.metal); boss.position.y = SHIELD_HT; g.add(boss);
-    return g;
-  }
   shield.group = new THREE.Group(); scene.add(shield.group);
-  shield.visual = makeShieldVisual(); shield.group.add(shield.visual); // 大きさは visual だけを変える（刺さった矢はゆがませない）
-  spareTemplate = makeShieldVisual();
+  shield.visual = LK.shieldMesh(heroLook.shape, shieldMats); shield.group.add(shield.visual); // 大きさは visual だけを変える（刺さった矢はゆがませない）
+  spareTemplate = LK.shieldMesh(heroLook.shape, shieldMats);
   const shieldHP = () => A.shieldHP(CFG.shieldHP);
   const shieldUsed = () => shield.stuck.length + shield.damage;
   const parryWindow = () => A.parryWindow(CFG.parryWindow);
 
-  function paintFace(x, ring) {
-    const Wd = 256;
-    const tones = ['#9a6c3f', '#8c5f35', '#a3774a', '#93673b', '#9d7043', '#875a31'];
-    for (let i = 0; i < 6; i++) { x.fillStyle = tones[i]; x.fillRect(i * Wd / 6, 0, Wd / 6 + 1, Wd); }
-    x.strokeStyle = 'rgba(60,35,15,0.35)'; x.lineWidth = 1;
-    for (let i = 0; i < 40; i++) { const px = (i * 37) % Wd; x.beginPath(); x.moveTo(px, 0); x.bezierCurveTo(px + 6, Wd * 0.3, px - 6, Wd * 0.7, px + 3, Wd); x.stroke(); }
-    for (let i = 1; i < 6; i++) { x.fillStyle = 'rgba(40,22,8,0.55)'; x.fillRect(i * Wd / 6 - 1, 0, 2, Wd); }
-    x.strokeStyle = ring; x.lineWidth = 26; x.beginPath(); x.arc(128, 128, 88, 0, Math.PI * 2); x.stroke();
-    x.strokeStyle = '#d9b35a'; x.lineWidth = 4; x.beginPath(); x.arc(128, 128, 101, 0, Math.PI * 2); x.stroke();
-    x.beginPath(); x.arc(128, 128, 75, 0, Math.PI * 2); x.stroke();
-  }
-  let faceRing = '#2d4f86';
   function drawShieldFace() {
-    const x = faceCanvas.getContext('2d'), Wd = 256;
-    paintFace(x, faceRing);
+    const x = face.x, Wd = 256;
+    LK.paintFace(x, heroLook);
     const dmg = Math.min(1, shieldUsed() / Math.max(1, shieldHP()));
     if (dmg > 0) { x.fillStyle = `rgba(30,15,5,${dmg * 0.35})`; x.fillRect(0, 0, Wd, Wd); }
     x.lineCap = 'round'; x.strokeStyle = 'rgba(20,8,0,0.9)'; x.lineWidth = 2.4;
@@ -536,7 +518,7 @@
     faceTex.needsUpdate = true;
   }
   function addCrack(localPt) {
-    const Wd = 256, r = BASE_R; // visual 側で拡大するので、模様は元の大きさで描く
+    const Wd = 256, r = FACE_R; // visual 側で拡大するので、模様は元の大きさで描く
     const sc = BASE_R / shield.r;
     const u = (localPt.z * sc) / (2 * r) + 0.5, v = (localPt.x * sc) / (2 * r) + 0.5;
     const cx = u * Wd, cy = (1 - v) * Wd;
@@ -764,7 +746,6 @@
       SB.hitstop = 0.075; shake(0.12);
       fx.sparks(ev.p, shield.normal, 26); fx.ring(ev.p, shield.normal);
       AU.clang(pan, 0.9);
-      toast(ar.returned ? 'はじき返し！' : 'はじき！', 'parry', 0.55);
       updateHUD();
       return;
     }
@@ -821,7 +802,7 @@
     a.root.updateMatrixWorld();
     stickAt(ar, _tip, _d, a.body); a.hitAr.push(ar);
     if (MP.on) MP.send({ t: 'kill', a: a.id, d: [+_d.x.toFixed(2), +_d.z.toFixed(2)] });
-    killArcher(a, _d); stats.archersDown++; toast('射手を倒した！', 'good', 1.2); updateHUD();
+    killArcher(a, _d); stats.archersDown++; updateHUD();
   }
   function onWorldHit(ar, ev, canStick) {
     if (ar.state !== 'fly') return;
@@ -859,7 +840,6 @@
       P.setVelocity(hz.h, _t2.copy(shield.normal).multiplyScalar(hz.kind === 'rock' ? 12 : 6).add(_t3.set(0, 3, 0)));
       player.knock.addScaledVector(_t1, push * 0.25);
       fx.sparks(ev.p, shield.normal, 14); AU.bash(pan, 1); shake(0.15);
-      toast('押し返した！', 'parry', 0.6);
       return;
     }
     player.knock.addScaledVector(_t1, push);
@@ -907,7 +887,6 @@
     AU.shatter(panOf(at), 1);
     shake(0.35);
     world.checkpoints.forEach((c) => { if (!c.spare) { c.spare = spareTemplate.clone(); c.spare.position.set(-2.0, 1.1, 0.45); c.spare.rotation.set(Math.PI / 2 - 0.25, 0, 0); c.group.add(c.spare); } c.spare.visible = true; });
-    toast('盾が壊れた！', 'warn', 2.0);
     updateHUD();
   }
 
@@ -919,7 +898,6 @@
       const c = new V3().copy(player.pos).setY(player.pos.y + 1.2);
       fx.ring(c, new V3().copy(dir).negate(), 0xffe08a); fx.sparks(c, UP, 20);
       AU.amulet(); shake(0.15);
-      toast(`お守りが身代わりになった（のこり ${player.amulets}）`, 'good', 1.6);
       updateHUD();
       return false;
     }
@@ -933,10 +911,6 @@
     releaseGuard();
     if (!shield.broken) { hero.group.updateMatrixWorld(); shield.group.updateMatrixWorld(); shield.localM = new THREE.Matrix4().copy(hero.group.matrixWorld).invert().multiply(shield.group.matrixWorld); }
     AU.hurt(0, 0.9); shake(0.3);
-    const last = A.history[A.history.length - 1];
-    const lostNote = player.respawnCP && last && last.cp === player.respawnCP.id;
-    document.getElementById('dead-sub').textContent = (cause ? cause + 'に当たった' : '') + (lostNote ? `（「${A.def(last.id).name}」を失う）` : '');
-    if (MP.on) MP.died();
     document.getElementById('dead').classList.add('show');
     updateHUD();
   }
@@ -974,7 +948,6 @@
     });
     if (!MP.on) world.launchers.forEach((l) => { l.timer = 2.5; });
     document.getElementById('dead').classList.remove('show');
-    if (lost) toast(`「${A.def(lost).name}」を失った`, 'warn', 1.8);
     updateHUD();
   }
   function killArcher(a, dir) {
@@ -1019,7 +992,7 @@
     if (!b || player.bashCd > 0 || player.dead || shield.broken) return false;
     player.bashT = 0.28; player.bashCd = b.cd;
     computeShieldPose();
-    const dropped = dropStuck(b.drop, 3);
+    dropStuck(b.drop, 3);
     // 前にある重い物を押し返す
     hazards.forEach((hz) => {
       if (!hz.h) return;
@@ -1031,7 +1004,6 @@
       }
     });
     AU.bash(0, 0.9); fx.ring(shield.pos, shield.normal, 0xffffff); shake(0.08);
-    if (dropped) toast(`刺さった矢を ${dropped} 本落とした`, 'good', 1.0);
     return true;
   }
   function tryFocus() {
@@ -1048,6 +1020,7 @@
     if (e.code === 'Tab') { e.preventDefault(); if (!cleared) togglePanel(); return; }
     if (MP.on && !document.pointerLockElement) return;
     if (player.ghost) { if (e.code === 'Space') e.preventDefault(); keys[e.code] = true; if (!e.repeat) MP.key(e.code); return; }
+    if (MP.lobby && e.code === 'KeyE' && !e.repeat) { MP.use(); return; }
     if (e.code === 'Space') { e.preventDefault(); if (document.pointerLockElement) tryDodge(); }
     if (e.code === 'KeyQ' && document.pointerLockElement) tryFocus();
     keys[e.code] = true;
@@ -1072,16 +1045,15 @@
   });
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement) { paused = false; showOverlay(null); }
-    else { releaseGuard(); if (MP.on) for (const k in keys) keys[k] = false; if (player.ghost) MP.mouse(0, false); if (started && !SB.testMode && !choosing && !cleared) { paused = true; if (!panelOpen) showOverlay('pause'); } }
+    else { releaseGuard(); if (MP.on) for (const k in keys) keys[k] = false; if (player.ghost) MP.mouse(0, false); if (MP.waiting) return; if (MP.lobby) { if (!panelOpen) MP.menu(); return; } if (started && !SB.testMode && !choosing && !cleared) { paused = true; if (!panelOpen) showOverlay('pause'); } }
   });
   function lockPointer() { try { const r = G.canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
   document.getElementById('start-btn').addEventListener('click', () => {
     if (!P.ready) return;
     AU.init(); AU.on = CFG.sound; started = true; showOverlay(null); lockPointer();
-    if (world.sections[0]) toast(world.sections[0].label, 'section', 2.2);
   });
   document.getElementById('pause').addEventListener('click', () => { AU.init(); lockPointer(); });
-  function showOverlay(id) { ['title', 'pause', 'room', 'wait'].forEach((k) => document.getElementById(k).classList.toggle('show', k === id)); }
+  function showOverlay(id) { ['title', 'pause', 'room', 'look', 'wait'].forEach((k) => document.getElementById(k).classList.toggle('show', k === id)); }
 
   // ================= 1 コマの更新 =================
   const _want = new V3();
@@ -1126,6 +1098,7 @@
     hero.parts.legL.rotation.x = sw; hero.parts.legR.rotation.x = -sw;
     hero.parts.armR.rotation.x = sw * 0.8;
     if (hero.ch) { hero.ch.move(player.dead ? 0 : hs); hero.ch.update(dt); }
+    LK.flap(hero, hs, dt);
     hero.group.quaternion.setFromAxisAngle(UP, player.yaw);
     // 自己修復
     const me = A.mendEvery();
@@ -1140,9 +1113,9 @@
   }
   // 壁・柱・木にぶつかったら押し戻す
   function collide(p, rad) {
-    const c = world.corridor(p.z);
+    const lb = MP.lobby && world.lobby, c = lb ? [lb.x0, lb.x1] : world.corridor(p.z);
     p.x = Math.max(c[0], Math.min(c[1], p.x));
-    p.z = Math.max(world.zMin, Math.min(world.zMax, p.z));
+    p.z = Math.max(lb ? lb.z0 : world.zMin, Math.min(lb ? lb.z1 : world.zMax, p.z));
     for (const s of world.solids) {
       const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz), r = s.r + rad;
       if (d < r && d > 1e-4) { p.x = s.x + dx / d * r; p.z = s.z + dz / d * r; }
@@ -1201,7 +1174,6 @@
           if (lead && started) {
             a.spawned = true; a.root.visible = true; a.timer = 2.5;
             a.x = lead.pos.x + a.pursuer.side * 3; a.z = Math.min(world.zMax, lead.pos.z + 26);
-            toast('後ろから追っ手が来た！', 'warn', 1.8);
           } else continue;
         }
         const f = nearest(a, true) || nearest(a);
@@ -1336,7 +1308,7 @@
     }
     // 丸太・大岩
     const hz = spawnHeavy(k, from.clone(), v, a); hz.maxZ = o.maxZ;
-    if (dist < 110) { AU.rumble(0, 0.7); if (!player.ghost && from.z < player.pos.z) toast(k === 'log' ? '丸太が転がってくる！' : '大岩が転がってくる！', 'warn', 1.2); }
+    if (dist < 110) { AU.rumble(0, 0.7); }
     return hz;
   }
   // 射手から主人公が見えるか（崖・城壁・建物でふさがっていたら弓を引かない）
@@ -1473,7 +1445,7 @@
           putOut(ar);
           // 盾に刺さった火矢: 燃えて盾が傷む
           if (!shield.broken && shield.stuck.some((s) => s.ar === ar)) {
-            shield.damage++; drawShieldFace(); AU.burn(0, 0.6); toast('火矢で盾が焦げた', 'warn', 1.0);
+            shield.damage++; drawShieldFace(); AU.burn(0, 0.6); 
             if (shieldUsed() >= shieldHP()) breakShield(shield.pos.clone());
             updateHUD();
           }
@@ -1526,7 +1498,7 @@
     }
     if (inside && player.insideCP !== inside) {
       // 入った瞬間
-      if (player.respawnCP !== inside && !inside.start) { toast(`チェックポイント「${inside.label}」`, 'good', 1.4); AU.checkpoint(); }
+      if (player.respawnCP !== inside && !inside.start) { AU.checkpoint(); }
       player.respawnCP = inside;
       player.amulets = A.amulets();
       updateHUD();
@@ -1534,14 +1506,14 @@
     player.insideCP = inside;
     if (!inside) return;
     if (choosing) return;
-    if (shield.broken) { newShield(); AU.pickup(); toast('新しい盾を受け取った', 'good', 1.4); }
+    if (shield.broken) { newShield(); AU.pickup(); }
     if (inside.offer && !inside.claimed && !choosing) openChoice(inside);
   }
   function openChoice(cp) {
     const ids = A.offer(3);
     cp.claimed = true;
     if (!ids.length) return;
-    choosing = true; releaseGuard(); hideToast();
+    choosing = true; releaseGuard();
     for (const k in keys) keys[k] = false;
     if (document.pointerLockElement) document.exitPointerLock();
     A.show(ids, (id) => {
@@ -1549,7 +1521,6 @@
       onAbilityChanged();
       choosing = false; player.invT = Math.max(player.invT, MP.on ? 1 : 0);
       if (!SB.testMode) lockPointer();
-      toast(`「${A.def(id).name}」Lv${A.level(id)} を手に入れた`, 'good', 1.8);
     }, `チェックポイント「${cp.label}」── 能力を 1 つ選ぶ`);
   }
   function onAbilityChanged() {
@@ -1560,13 +1531,13 @@
   function sections() {
     let idx = -1;
     world.sections.forEach((s, i) => { if (player.pos.z <= s.z) idx = i; });
-    if (idx > sectionIdx) { if (sectionIdx >= 0) toast(world.sections[idx].label, 'section', 2.0); sectionIdx = idx; }
+    if (idx > sectionIdx) { sectionIdx = idx; }
     const h = world.house;
     if (h && !cleared && !player.dead && Math.abs(player.pos.x - h.x) < (h.halfW || 1.4) && player.pos.z < h.doorZ + 1.2) { if (MP.on) MP.goal(); else clearGame(); }
   }
   const fmtT = (t) => `${Math.floor(t / 60)}分${String(Math.floor(t % 60)).padStart(2, '0')}秒`;
   function clearGame() {
-    cleared = true; releaseGuard(); hideToast();
+    cleared = true; releaseGuard();
     if (document.pointerLockElement) document.exitPointerLock();
     if (SB.focusT > 0) { SB.focusT = 0; document.body.classList.remove('focus'); }
     AU.clear();
@@ -1578,7 +1549,7 @@
     document.getElementById('clear-stats').innerHTML =
       `<tr><th>かかった時間</th><td>${fmtT(stats.time)}${isBest ? ' <b class="best">最速！</b>' : `（最速 ${fmtT(best)}）`}</td></tr>` +
       `<tr><th>倒れた回数</th><td>${stats.deaths} 回</td></tr>` +
-      `<tr><th>盾で防いだ矢</th><td>${stats.blocked} 本（はじき ${stats.parried} 回）</td></tr>` +
+      `<tr><th>盾で防いだ矢</th><td>${stats.blocked} 本</td></tr>` +
       `<tr><th>受け止めた重い物</th><td>${stats.heavyBlocked} 個</td></tr>` +
       `<tr><th>壊れた盾</th><td>${stats.shieldsBroken} 枚</td></tr>` +
       `<tr><th>倒した射手</th><td>${stats.archersDown} 人</td></tr>` +
@@ -1592,6 +1563,7 @@
     if (started && !cleared) stats.time += pdt;
     refreshTargets();
     if (MP.on) MP.update(pdt);
+    if (MP.lobby) { lobbyTick(pdt); return; }
     const solo = !player.ghost; // 対戦で敵を置く人は、主人公の体を持たない
     if (solo) {
       if (MP.on && choosing) player.invT = 0.5; // 能力を選んでいる間もゲームは進むので、守る
@@ -1656,6 +1628,7 @@
   const _cp = new V3(), _ct = new V3(), _co = new V3(), _cd = new V3();
   const ray = new THREE.Raycaster();
   function updateCamera(dt) {
+    if (MP.lobby && MP.lookCamera(camera)) { shakeAmp = 0; afterCamera(dt, camera.position); return; }
     if (player.ghost) { MP.camera(dt, camera); shakeAmp = 0; afterCamera(dt, camera.position); return; }
     viewDir(_dir);
     _ct.copy(player.pos); _ct.y += 1.6;
@@ -1693,10 +1666,8 @@
     const shown = Math.min(hp, 30);
     if (hudPips.childElementCount !== shown) { hudPips.innerHTML = ''; for (let i = 0; i < shown; i++) hudPips.appendChild(document.createElement('i')); }
     [...hudPips.children].forEach((el, i) => { el.className = i < left ? 'on' : ''; });
-    hudShieldText.textContent = shield.broken ? '盾なし！ 光る台へ' : `あと ${left} で壊れる`;
+    hudShieldText.textContent = (shield.broken ? '盾なし。光る台へ' : `あと ${left} で壊れる`) + (player.amulets > 0 ? `　お守り ${'✦'.repeat(player.amulets)}` : '');
     document.getElementById('hud-shield').classList.toggle('broken', shield.broken);
-    const am = player.amulets > 0 ? `<span class="amulet">お守り <b>${'✦'.repeat(player.amulets)}</b></span>` : '';
-    document.getElementById('stats').innerHTML = `<span>防いだ <b>${stats.blocked}</b></span><span>はじいた <b>${stats.parried}</b></span><span>倒した <b>${stats.archersDown}</b></span><span>倒れた <b>${stats.deaths}</b></span>${am}`;
   }
   let lastAbilRender = 0;
   function updateLiveHUD(now) {
@@ -1711,13 +1682,6 @@
         focus: f && { left: SB.focusT > 0 ? 0 : player.focusCd, total: f.cd, label: SB.focusT > 0 ? '発動中' : '' },
       });
     }
-  }
-  let toastTimer = 0;
-  function hideToast() { clearTimeout(toastTimer); document.getElementById('toast').className = ''; }
-  function toast(text, cls, sec) {
-    const el = document.getElementById('toast');
-    el.textContent = text; el.className = 'show ' + (cls || '');
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.className = ''; }, (sec || 1.2) * 1000);
   }
   // 弓を引いている射手の方向（画面の真ん中を囲む印。射手の種類の色）
   const ind = document.getElementById('indicators'), ictx = ind.getContext('2d');
@@ -1788,7 +1752,7 @@
     panelOpen = force != null ? force : !panelOpen;
     document.getElementById('panel').classList.toggle('show', panelOpen);
     if (panelOpen) { buildPanel(); if (document.pointerLockElement) document.exitPointerLock(); showOverlay(null); paused = true; document.getElementById('panel-close').focus(); }
-    else { showOverlay('pause'); lockPointer(); }
+    else { showOverlay(MP.lobby ? 'room' : 'pause'); lockPointer(); }
   }
   document.getElementById('panel-close').addEventListener('click', () => togglePanel(false));
   document.getElementById('panel-reset').addEventListener('click', () => {
@@ -1854,23 +1818,25 @@
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, fog: false, sizeAttenuation: false, toneMapped: false }));
     s.scale.set(0.16, 0.04, 1); s.renderOrder = 10; return s;
   }
-  function addRemote(id, name) {
-    const col = TEAM[id] || TEAM.p1, p = makeHeroPerson();
-    if (p.ch) p.ch.paint('hero-' + id, { Red: linOf(col.hex) });
-    const cv = document.createElement('canvas'); cv.width = cv.height = 256; paintFace(cv.getContext('2d'), col.css);
-    const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding;
-    const sg = makeShieldVisual([M.metalDark, new THREE.MeshLambertMaterial({ map: tex }), M.wood]), sh = new THREE.Group(); sh.add(sg);
+  function addRemote(id, name, look) {
+    const col = TEAM[id] || TEAM.p1, p = makeHeroPerson(), sh = new THREE.Group();
     const tag = nameTag(name, col.css);
-    scene.add(p.group, sh, tag); p.group.visible = sh.visible = tag.visible = false;
+    scene.add(p.group, sh, tag);  p.group.visible = sh.visible = tag.visible = false;
     const r = { id, name, css: col.css, person: p, group: p.group, tag, seen: false, pos: new V3(), vel: new V3(), np: new V3(), yaw: 0, nyaw: 0, vyaw: 0, vpitch: 0, guardT: 0, bashT: 0, dead: false, deadT: 0, fallAxis: new V3(1, 0, 0), broken: false, drawMul: 1, stuckN: 0,
-      shield: { group: sh, visual: sg, pos: new V3(), quat: new Q(), normal: new V3(0, 0, -1), stuck: [] }, sh: null, r: BASE_R };
-    remotes.push(r); return r;
+      shield: { group: sh, visual: null, pos: new V3(), quat: new Q(), normal: new V3(0, 0, -1), stuck: [] }, sh: null, r: BASE_R };
+    setRemoteLook(r, look || LK.base(id)); remotes.push(r); return r;
+  }
+  // 仲間の見た目を変える（刺さっている矢はそのまま）
+  function setRemoteLook(r, look) {
+    const s = r.shield; r.look = look; LK.dress(r.person, look);
+    if (s.visual) { s.group.remove(s.visual); s.visual.userData.free(); }
+    s.visual = LK.makeShield(look); s.visual.scale.set(r.r / BASE_R, 1, r.r / BASE_R); s.group.add(s.visual);
   }
   function clearStuck(r, keep) { while (r.shield.stuck.length > (keep || 0)) removeArrow(r.shield.stuck.shift()); }
   function removeRemote(id) {
     const i = remotes.findIndex((r) => r.id === id); if (i < 0) return;
     const r = remotes[i]; clearStuck(r); if (r.sh) P.remove(r.sh);
-    scene.remove(r.group, r.shield.group, r.tag); r.tag.material.map.dispose(); r.tag.material.dispose(); remotes.splice(i, 1);
+    scene.remove(r.group, r.shield.group, r.tag); r.shield.visual.userData.free(); r.tag.material.map.dispose(); r.tag.material.dispose(); remotes.splice(i, 1);
   }
   // 届いた様子を入れる（s: 位置 x,y,z・速さ vx,vz・体の向き・視線・構え・打ち・倒れた・盾なし・刺さった本数・鷹の目・盾の半径）
   function setRemote(r, s) {
@@ -1894,6 +1860,7 @@
     r.group.quaternion.setFromAxisAngle(UP, r.yaw);
     if (r.dead) { r.deadT += dt; const k = Math.min(1, r.deadT / 0.45), e = 1 - Math.pow(1 - k, 3); r.group.quaternion.premultiply(_q2.setFromAxisAngle(r.fallAxis, e * Math.PI * 0.48)); }
     const ch = r.person.ch; if (ch) { ch.move(r.dead ? 0 : Math.hypot(r.vel.x, r.vel.z)); ch.update(dt); }
+    LK.flap(r.person, r.dead ? 0 : Math.hypot(r.vel.x, r.vel.z), dt);
     const on = !r.dead && !r.broken, s = r.shield;
     s.group.visible = on;
     if (on) {
@@ -1969,7 +1936,7 @@
     if (world.house && world.house.close) world.house.close();
     cleared = false; choosing = false; sectionIdx = -1; SB.focusT = 0; SB.hitstop = 0; document.body.classList.remove('focus');
     for (const k in keys) keys[k] = false;
-    document.getElementById('clear').classList.remove('show'); hideToast();
+    document.getElementById('clear').classList.remove('show');
     player.ghost = !!o.ghost;
     player.respawnCP = world.checkpoints.find((c) => c.start) || null; player.amulets = 0; view.pitch = 0.08;
     respawn();
@@ -1977,24 +1944,54 @@
     if (player.ghost) { shield.group.visible = false; if (shield.h) { P.remove(shield.h); shield.h = null; } P.teleport(player.h, { x: 0, y: -400, z: 0 }); }
     document.body.classList.toggle('ghost', player.ghost);
   }
-  function setTeamColor(id) {
-    const c = TEAM[id] || TEAM.p0; faceRing = id && id !== 'p0' ? c.css : '#2d4f86';
-    if (hero.ch) hero.ch.paint('hero-' + (id || 'p0'), { Red: linOf(c.hex) }); drawShieldFace();
+  // 自分の見た目を変える（null なら、ひとり用のいつもの騎士）
+  function setLook(look) {
+    heroLook = look || LK.base('p0'); LK.dress(hero, heroLook);
+    shield.group.remove(shield.visual); shield.visual = LK.shieldMesh(heroLook.shape, shieldMats); shield.visual.scale.set(shield.r / BASE_R, 1, shield.r / BASE_R); shield.group.add(shield.visual);
+    spareTemplate = LK.shieldMesh(heroLook.shape, shieldMats); world.checkpoints.forEach((c) => { if (c.spare) { c.group.remove(c.spare); c.spare = null; } });
+    drawShieldFace();
+  }
+  // ================= ロビー（城の中庭。js/world-lobby.js） =================
+  let lobbyGroup = null;
+  function setLobby(on) {
+    MP.lobby = on; document.body.classList.toggle('lobby', on);
+    if (on && !lobbyGroup) {
+      const n = scene.children.length; world.lobby = SB.Worlds.lobby(W); W.flush();
+      const l = scene.children.slice(n); lobbyGroup = new THREE.Group(); lobbyGroup.add(...l); scene.add(lobbyGroup);
+    }
+    if (lobbyGroup) lobbyGroup.visible = on;
+  }
+  function putPlayer(x, z, yaw) {
+    player.pos.set(x, world.groundY(x, z), z); player.vel.set(0, 0, 0); view.yaw = player.yaw = yaw;
+    P.teleport(player.h, { x, y: player.pos.y + 0.85, z }); hero.group.position.copy(player.pos); computeShieldPose();
+  }
+  // ロビーの 1 コマ: 自分と仲間が歩くだけ（敵・矢・チェックポイントは動かさない）
+  function lobbyTick(dt) {
+    updatePlayer(dt); hero.group.position.copy(player.pos); hero.group.updateMatrixWorld(); computeShieldPose();
+    for (const r of remotes) updateRemote(r, dt);
+    P.moveKinematic(player.h, { x: player.pos.x, y: player.pos.y + 0.85, z: player.pos.z }, { x: 0, y: 0, z: 0, w: 1 }, dt);
+    if (shield.h) P.moveKinematic(shield.h, shield.pos, shield.quat, dt);
+    shield.group.position.copy(shield.pos); shield.group.quaternion.copy(shield.quat);
+    for (const r of remotes) if (r.sh) P.moveKinematic(r.sh, r.shield.pos, r.shield.quat, dt);
+    P.step(dt); processEvents(); poseShieldArm();
+    if (Math.random() < dt * 26) fx.flame(_t1.set(world.lobby.fire.x + G.rnd(0.22), world.lobby.fire.y, world.lobby.fire.z + G.rnd(0.22)), 1);
   }
   // js/mp.js から使う入口
   SB.Game = {
-    CFG, HEAVY, world, player, view, keys, stats, archers, remotes, TEAM, viewDir, typeOf, shoot, launch, lob, rollTrap, showShot, buildArcher, removeArcher, killArcher, remoteHit, addRemote, removeRemote, setRemote, setTeamColor,
-    resetRun, lockCfg, background, showOverlay, lockPointer, toast, fmtT, dist3, catapultTarget, updateHUD,
+    CFG, HEAVY, world, player, view, keys, stats, archers, remotes, TEAM, viewDir, typeOf, shoot, launch, lob, rollTrap, showShot, buildArcher, removeArcher, killArcher, remoteHit, addRemote, removeRemote, setRemote, setRemoteLook, setLook, setLobby, putPlayer,
+    resetRun, lockCfg, background, showOverlay, lockPointer, fmtT, dist3, catapultTarget, updateHUD,
     shieldInfo: () => ({ broken: shield.broken, n: shield.stuck.length, r: shield.r, bash: player.bashT > 0 }),
     isLive: () => started && !cleared,
     begin() { AU.init(); AU.on = CFG.sound && !SB.muted; started = true; paused = false; cleared = false; panelOpen = false; document.getElementById('panel').classList.remove('show'); showOverlay(null); },
     // 遊びを止めて結果を出す（友達と遊んだとき）
     stop() {
-      cleared = true; releaseGuard(); hideToast(); if (A.isOpen()) A.cancel(); choosing = false;
+      cleared = true; releaseGuard(); if (A.isOpen()) A.cancel(); choosing = false;
       if (document.pointerLockElement) document.exitPointerLock();
       SB.focusT = 0; document.body.classList.remove('focus'); document.getElementById('dead').classList.remove('show'); document.getElementById('panel').classList.remove('show'); panelOpen = false; showOverlay(null);
     },
     toTitle() { started = false; paused = true; },
+    // 止めて、わけを出す（クリックで続く）
+    pauseWith(title, text) { paused = true; releaseGuard(); if (document.pointerLockElement) document.exitPointerLock(); document.getElementById('pause-title').textContent = title; document.getElementById('pause-text').textContent = text; showOverlay('pause'); },
     AU,
   };
 
@@ -2074,7 +2071,7 @@
     checkpoints() { return world.checkpoints.map((c) => ({ id: c.id, x: c.x, z: c.z, y: c.y, offer: c.offer, claimed: c.claimed })); },
     state() {
       return {
-        mode: SB.mode, dead: player.dead, pos: player.pos.toArray().map((v) => +v.toFixed(3)), knock: +player.knock.length().toFixed(2),
+        mode: SB.mode, dead: player.dead, cause: player.cause, pos: player.pos.toArray().map((v) => +v.toFixed(3)), knock: +player.knock.length().toFixed(2),
         shieldBroken: shield.broken, shieldHits: shield.stuck.length, shieldDamage: shield.damage, shieldUsed: shieldUsed(), shieldHP: shieldHP(), shieldR: +shield.r.toFixed(3),
         guardT: player.guardT, respawn: player.respawnCP && player.respawnCP.id, amulets: player.amulets, choosing, cleared,
         abilities: Object.assign({}, A.lv), history: A.history.slice(), stats: Object.assign({}, stats),

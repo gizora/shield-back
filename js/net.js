@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const SB = (window.SB = window.SB || {});
-  const PROTO = 1; // やりとりの形や決まりが変わったら上げる（版がちがう人とは、同じ合言葉でも別の部屋になる）
+  const PROTO = 2; // やりとりの形や決まりが変わったら上げる（版がちがう人とは、同じ合言葉でも別の部屋になる）
   const ID_PREFIX = 'shield-back-' + PROTO + '-';
   const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }];
   const MAX_PLAYERS = 4, MAX_MSG = 64 * 1024, TIMEOUT_MS = 12000;
