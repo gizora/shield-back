@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shield Back</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<canvas id="indicators"></canvas>
+<div id="focus-veil"></div>
+
+<div id="hud">
+  <div id="hud-shield">
+    <div class="label">盾</div>
+    <div id="pips"></div>
+    <div id="shield-text"></div>
+  </div>
+  <div id="stats"></div>
+  <div id="progress"></div>
+  <div id="abil-list"></div>
+  <div id="mp-timer"></div>
+  <div id="mp-team"></div>
+  <div id="keeper">
+    <div id="k-top"></div>
+    <div id="k-msg"></div>
+    <div id="k-bar" hidden><i id="k-gauge"></i></div>
+    <div id="k-pal"></div>
+    <div id="k-help"></div>
+  </div>
+  <div id="crosshair"></div>
+  <div id="toast"></div>
+  <div id="corner"><span id="fps">— fps</span> · Tab 調整</div>
+</div>
+
+<div id="dead"><div>倒れた…<small id="dead-sub"></small></div></div>
+
+<section id="title" class="overlay show">
+  <div class="card">
+    <h1>SHIELD BACK</h1>
+    <p class="sub">盾ひとつで、矢の雨の中を城まで帰る</p>
+    <table class="keys">
+      <tr><th>WASD</th><td>移動（Shift で走る）</td></tr>
+      <tr><th>マウス</th><td>視点</td></tr>
+      <tr><th>右クリック長押し</th><td>盾を構える</td></tr>
+      <tr><th>Space / 左クリック / Q</th><td>技（回避・盾の打ち・集中）</td></tr>
+      <tr><th>Tab</th><td>調整パネル　　<b>Esc</b> 一時停止</td></tr>
+    </table>
+    <p id="boot-status">物理エンジンを準備しています…</p>
+    <div class="btns">
+      <button id="start-btn" disabled>ひとりで遊ぶ</button>
+      <button id="mp-btn" class="ghost" disabled>友達と遊ぶ（協力・対戦）</button>
+    </div>
+  </div>
+</section>
+
+<section id="pause" class="overlay">
+  <div class="card small">
+    <h2 id="pause-title">一時停止中</h2>
+    <p id="pause-text">画面をクリックすると戻ります。Tab で調整パネル。</p>
+    <button id="mp-leave" class="ghost">部屋を抜ける</button>
+  </div>
+</section>
+
+<section id="room" class="overlay" aria-label="友達と遊ぶ">
+  <div class="card">
+    <h2>友達と遊ぶ</h2>
+    <div id="room-enter">
+      <label class="field"><span>名前</span><input id="mp-name" type="text" maxlength="12" autocomplete="off" placeholder="名無しの騎士"></label>
+      <label class="field"><span>合言葉</span><input id="mp-word" type="text" maxlength="24" autocomplete="off" placeholder="友達から聞いた合言葉"></label>
+      <p class="note">部屋を作るときは、合言葉を空のままにすると自動で決まります。</p>
+      <div class="btns"><button id="room-join">この合言葉で入る</button><button id="room-make" class="ghost">部屋を作る</button></div>
+    </div>
+    <div id="room-in" hidden>
+      <div class="code"><small>合言葉</small><b id="room-code"></b><button id="room-copy" class="ghost">コピー</button></div>
+      <ul id="room-list"></ul>
+      <div class="modes"><button id="mode-coop" aria-pressed="true">協力プレイ</button><button id="mode-vs" aria-pressed="false">対戦プレイ</button></div>
+      <p id="mode-desc" class="note"></p>
+      <div id="vs-set" hidden>
+        <label>敵を置く人<select id="set-keeper"></select></label>
+        <label>配置の時間<select id="set-place"><option value="180">3 分</option><option value="300">5 分</option><option value="600">10 分</option></select></label>
+        <label>攻略の時間<select id="set-limit"><option value="300">5 分</option><option value="600">10 分</option><option value="900">15 分</option></select></label>
+      </div>
+      <p id="room-wait" class="note"></p>
+      <div class="btns"><button id="room-start">始める</button></div>
+    </div>
+    <p id="room-note" class="note" role="status"></p>
+    <p id="room-err" role="alert"></p>
+    <button id="room-back" class="ghost">戻る</button>
+  </div>
+</section>
+
+<section id="wait" class="overlay">
+  <div class="card small"><h2 id="wait-who"></h2><p id="wait-time"></p></div>
+</section>
+
+<section id="choice" class="overlay" aria-label="能力を選ぶ">
+  <div class="choice-box">
+    <h2 id="choice-title">チェックポイント</h2>
+    <p class="hint">1 つ選んでください（数字キー 1〜3 でも選べます）</p>
+    <div id="choice-cards"></div>
+  </div>
+</section>
+
+<section id="clear" class="overlay" aria-label="クリア">
+  <div class="card">
+    <h1 id="clear-title">ただいま！</h1>
+    <p class="sub" id="clear-sub">城に帰りついた。クリア！</p>
+    <table class="keys" id="clear-stats"></table>
+    <div class="btns">
+      <button id="clear-again">もう一度</button>
+      <button id="clear-room" hidden>部屋に戻る</button>
+    </div>
+  </div>
+</section>
+
+<section id="panel" aria-label="調整パネル">
+  <h2>調整パネル</h2>
+  <div id="sliders"></div>
+  <h3>射手の種類</h3>
+  <div id="type-sliders"></div>
+  <h3>その他</h3>
+  <label class="chk"><input type="checkbox" id="opt-slow"> ゆっくり（0.3 倍）</label>
+  <label class="chk"><input type="checkbox" id="opt-sound"> 音を鳴らす</label>
+  <div class="btns">
+    <button id="panel-reset" class="ghost">初期値に戻す</button>
+    <button id="panel-close">閉じて戻る</button>
+  </div>
+</section>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/jolt/jolt-physics.js"></script>
+<script src="vendor/peerjs/peerjs.min.js"></script>
+<script src="js/physics.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/asset-data.js"></script>
+<script src="js/assets.js"></script>
+<script src="js/char-data.js"></script>
+<script src="js/chars.js"></script>
+<script src="js/core.js"></script>
+<script src="js/abilities.js"></script>
+<script src="js/world-stage.js"></script>
+<script src="js/net.js"></script>
+<script src="js/game.js"></script>
+<script src="js/mp.js"></script>
+</body>
+</html>

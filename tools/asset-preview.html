@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shield Back 素材の確認</title>
+<style>html,body{margin:0;height:100%;background:#9ec3e0;font:12px sans-serif}canvas{display:block}#labels{position:fixed;inset:0;pointer-events:none}#labels span{position:absolute;transform:translate(-50%,0);color:#111;background:#fff8;padding:0 3px;border-radius:3px}</style>
+</head>
+<body>
+<!-- 埋め込んだ素材を並べて、色・向き・大きさを確かめる（開発用。ゲームには使わない）。?only=名前,名前 で絞れる -->
+<div id="labels"></div>
+<script src="../vendor/three.min.js"></script>
+<script src="../js/asset-data.js"></script>
+<script src="../js/assets.js"></script>
+<script>
+(function () {
+  if (THREE.ColorManagement) THREE.ColorManagement.legacyMode = false;
+  const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.outputEncoding = THREE.sRGBEncoding; r.toneMapping = THREE.ACESFilmicToneMapping;
+  document.body.appendChild(r.domElement);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0xb4cfe3);
+  scene.add(new THREE.HemisphereLight(0xe4f0ff, 0x5d6b3c, 0.72));
+  const sun = new THREE.DirectionalLight(0xfff0d6, 1.15); sun.position.set(-3, 6, 4); scene.add(sun);
+  const q = new URLSearchParams(location.search);
+  let names = Object.keys(SB.ASSET_DATA);
+  if (q.get('only')) names = q.get('only').split(',');
+  const cols = Math.ceil(Math.sqrt(names.length * 1.6)), gap = 2.2;
+  const items = [];
+  names.forEach((n, i) => {
+    const sz = SB.Assets.size(n), s = 1.6 / Math.max(sz[0], sz[1], sz[2]);
+    const m = SB.Assets.mesh(n, { scale: s });
+    const inf = SB.Assets.info(n);
+    // 箱の中心を足もとに
+    m.position.set((i % cols) * gap - ((inf.min[0] + inf.max[0]) / 2) * s, -inf.min[1] * s, -Math.floor(i / cols) * gap - ((inf.min[2] + inf.max[2]) / 2) * s);
+    scene.add(m); items.push([n, new THREE.Vector3((i % cols) * gap, 0, -Math.floor(i / cols) * gap)]);
+    // -z（ゲームでの正面）の印
+    const ar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.4), new THREE.MeshBasicMaterial({ color: 0xff0000 }));
+    ar.position.set((i % cols) * gap, 0.01, -Math.floor(i / cols) * gap - 0.9); scene.add(ar);
+  });
+  const rows = Math.ceil(names.length / cols);
+  const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 200);
+  const cx = (cols - 1) * gap / 2, cz = -(rows - 1) * gap / 2;
+  const el = +(q.get('el') || 0.85); cam.position.set(cx + (+(q.get('side') || 0)), Math.max(cols, rows) * gap * el, cz + Math.max(cols, rows) * gap * 0.75); cam.lookAt(cx, 0, cz);
+  r.render(scene, cam);
+  const L = document.getElementById('labels');
+  items.forEach(([n, p]) => { const v = p.clone().project(cam); const s = document.createElement('span'); s.textContent = n; s.style.left = (v.x + 1) / 2 * innerWidth + 'px'; s.style.top = (1 - v.y) / 2 * innerHeight + 4 + 'px'; L.appendChild(s); });
+  window.previewReady = true;
+})();
+</script>
+</body>
+</html>
