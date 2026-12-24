@@ -51,6 +51,7 @@
     <div class="btns">
       <button id="start-btn" disabled>ひとりで遊ぶ</button>
       <button id="mp-btn" class="ghost" disabled>友達と遊ぶ（協力・対戦）</button>
+      <button id="ed-btn" class="ghost" disabled>ステージを作る</button>
     </div>
   </div>
 </section>
@@ -59,6 +60,7 @@
   <div class="card small">
     <h2 id="pause-title">一時停止中</h2>
     <p id="pause-text">画面をクリックすると戻ります。Tab で調整パネル。</p>
+    <button id="ed-back" class="ghost">一覧へ戻る</button>
     <button id="mp-leave" class="ghost">部屋を抜ける</button>
   </div>
 </section>
@@ -82,6 +84,8 @@
         <label>配置の時間<select id="set-place"><option value="180">3 分</option><option value="300">5 分</option><option value="600">10 分</option></select></label>
         <label>攻略の時間<select id="set-limit"><option value="300">5 分</option><option value="600">10 分</option><option value="900">15 分</option></select></label>
       </div>
+      <label id="stage-set" class="field" hidden><span>ステージ</span><select id="set-stage"></select></label>
+      <p id="stage-name" class="note" hidden></p>
       <p id="room-wait" class="note"></p>
       <div class="btns"><button id="room-start">始める</button><button id="room-walk" class="ghost">ロビーを歩く</button><button id="room-look" class="ghost">見た目を変える</button></div>
     </div>
@@ -96,6 +100,25 @@
     <h2>見た目を変える</h2>
     <div id="look-rows"></div>
     <div class="btns"><button id="look-done">決定</button><button id="look-turn" class="ghost">うしろを見る</button></div>
+  </div>
+</section>
+
+<section id="stages" class="overlay" aria-label="作ったステージ">
+  <div class="card">
+    <h2>ステージを作る</h2>
+    <p id="st-count" class="note"></p>
+    <ul id="st-list"></ul>
+    <div class="btns"><button id="st-new">新しく作る</button><button id="st-back" class="ghost">戻る</button></div>
+  </div>
+</section>
+
+<section id="sedit" class="overlay" aria-label="ステージ作りのメニュー">
+  <div class="card">
+    <h2>ステージを作る</h2>
+    <label class="field"><span>名前</span><input id="se-name" type="text" maxlength="16" autocomplete="off"></label>
+    <p id="se-info" class="note"></p>
+    <p id="se-state" class="note" role="status"></p>
+    <div class="btns"><button id="se-go">配置する</button><button id="se-save" class="ghost">保存する</button><button id="se-play" class="ghost">試しに遊ぶ</button><button id="se-exit" class="ghost">一覧へ戻る</button></div>
   </div>
 </section>
 
@@ -151,6 +174,7 @@
 <script src="js/abilities.js"></script>
 <script src="js/world-stage.js"></script>
 <script src="js/world-lobby.js"></script>
+<script src="js/stages.js"></script>
 <script src="js/net.js"></script>
 <script src="js/game.js"></script>
 <script src="js/mp.js"></script>

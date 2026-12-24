@@ -174,7 +174,7 @@ body.mp #mp-leave { display: inline-block; }
 #mp-team small { font-weight: 400; color: var(--dim); }
 body:not(.mp) #mp-timer, body:not(.mp) #mp-team { display: none; }
 #keeper { display: none; }
-body.ghost.mp #keeper { display: block; }
+body.ghost.mp #keeper, body.ghost.edit #keeper { display: block; }
 body.ghost #hud-shield, body.ghost #progress, body.ghost #abil-list { display: none; }
 #k-top { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 18px; font-size: 16px; font-weight: 600; white-space: nowrap; }
 #k-msg { position: absolute; left: 50%; bottom: 152px; transform: translateX(-50%); font-size: 16px; font-weight: 600; text-shadow: 0 1px 4px #000, 0 0 2px #000; white-space: nowrap; }
@@ -214,3 +214,19 @@ body:not(.lobby) #room-walk, body:not(.lobby) #room-look { display: none; }
 .look-row .tx[aria-pressed="true"] { background: var(--gold); color: #2a2010; }
 #look .btns { margin-top: 18px; }
 #look .btns button { padding: 10px 24px; }
+
+/* ---- ステージを作る ---- */
+#title .btns { flex-wrap: wrap; }
+#ed-back { display: none; margin-top: 10px; font-size: 14px; padding: 8px 18px; }
+body.custom #ed-back { display: inline-block; }
+#set-stage { font: inherit; font-size: 16px; color: var(--ink); background: #2b2722; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+#set-stage:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+#st-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 50vh; overflow-y: auto; scrollbar-color: #6b6358 transparent; scrollbar-width: thin; }
+#st-list li { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+#st-list li div { flex: 1; min-width: 0; }
+#st-list b { display: block; overflow-wrap: anywhere; }
+#st-list small { color: var(--dim); }
+#st-list button { font-size: 14px; padding: 7px 13px; flex: none; }
+#sedit .btns { flex-wrap: wrap; }
+#sedit .btns button { padding: 12px 20px; }
+#se-state { min-height: 1.7em; }

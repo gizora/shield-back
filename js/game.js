@@ -1018,7 +1018,7 @@
   addEventListener('keydown', (e) => {
     if (A.isOpen() || typing(e) || !started || MP.waiting) return;
     if (e.code === 'Tab') { e.preventDefault(); if (!cleared) togglePanel(); return; }
-    if (MP.on && !document.pointerLockElement) return;
+    if ((MP.on || MP.editing) && !document.pointerLockElement) return;
     if (player.ghost) { if (e.code === 'Space') e.preventDefault(); keys[e.code] = true; if (!e.repeat) MP.key(e.code); return; }
     if (MP.lobby && e.code === 'KeyE' && !e.repeat) { MP.use(); return; }
     if (e.code === 'Space') { e.preventDefault(); if (document.pointerLockElement) tryDodge(); }
@@ -1045,7 +1045,7 @@
   });
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement) { paused = false; showOverlay(null); }
-    else { releaseGuard(); if (MP.on) for (const k in keys) keys[k] = false; if (player.ghost) MP.mouse(0, false); if (MP.waiting) return; if (MP.lobby) { if (!panelOpen) MP.menu(); return; } if (started && !SB.testMode && !choosing && !cleared) { paused = true; if (!panelOpen) showOverlay('pause'); } }
+    else { releaseGuard(); if (MP.on) for (const k in keys) keys[k] = false; if (player.ghost) MP.mouse(0, false); if (MP.waiting) return; if (MP.lobby) { if (!panelOpen) MP.menu(); return; } if (MP.editing) { if (!panelOpen) MP.editMenu(); return; } if (started && !SB.testMode && !choosing && !cleared) { paused = true; if (!panelOpen) showOverlay('pause'); } }
   });
   function lockPointer() { try { const r = G.canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
   document.getElementById('start-btn').addEventListener('click', () => {
@@ -1053,7 +1053,7 @@
     AU.init(); AU.on = CFG.sound; started = true; showOverlay(null); lockPointer();
   });
   document.getElementById('pause').addEventListener('click', () => { AU.init(); lockPointer(); });
-  function showOverlay(id) { ['title', 'pause', 'room', 'look', 'wait'].forEach((k) => document.getElementById(k).classList.toggle('show', k === id)); }
+  function showOverlay(id) { ['title', 'pause', 'room', 'look', 'wait', 'stages', 'sedit'].forEach((k) => document.getElementById(k).classList.toggle('show', k === id)); }
 
   // ================= 1 コマの更新 =================
   const _want = new V3();
@@ -1543,17 +1543,18 @@
     AU.clear();
     const h = world.house; if (h && h.open) h.open(); else if (h && h.door) h.door.rotation.y = -1.3;
     let best = 0; try { best = parseFloat(localStorage.getItem('shieldback.best') || '0') || 0; } catch (e) {}
-    const isBest = !best || stats.time < best;
+    const custom = SB.custom, isBest = !custom && (!best || stats.time < best); // 自分で作ったステージの時間は、最速の記録に入れない
     if (isBest && !SB.godMode) { try { localStorage.setItem('shieldback.best', String(stats.time)); } catch (e) {} }
     const ab = A.defs.filter((d) => A.level(d.id)).map((d) => `${d.name} Lv${A.level(d.id)}`).join('・') || 'なし';
     document.getElementById('clear-stats').innerHTML =
-      `<tr><th>かかった時間</th><td>${fmtT(stats.time)}${isBest ? ' <b class="best">最速！</b>' : `（最速 ${fmtT(best)}）`}</td></tr>` +
+      `<tr><th>かかった時間</th><td>${fmtT(stats.time)}${isBest ? ' <b class="best">最速！</b>' : custom ? '' : `（最速 ${fmtT(best)}）`}</td></tr>` +
       `<tr><th>倒れた回数</th><td>${stats.deaths} 回</td></tr>` +
       `<tr><th>盾で防いだ矢</th><td>${stats.blocked} 本</td></tr>` +
       `<tr><th>受け止めた重い物</th><td>${stats.heavyBlocked} 個</td></tr>` +
       `<tr><th>壊れた盾</th><td>${stats.shieldsBroken} 枚</td></tr>` +
       `<tr><th>倒した射手</th><td>${stats.archersDown} 人</td></tr>` +
       `<tr><th>持っていた能力</th><td>${ab}</td></tr>`;
+    if (custom) MP.customClear();
     document.getElementById('clear').classList.add('show');
     const btn = document.getElementById('clear-again'); if (btn) btn.focus();
   }
@@ -1752,7 +1753,7 @@
     panelOpen = force != null ? force : !panelOpen;
     document.getElementById('panel').classList.toggle('show', panelOpen);
     if (panelOpen) { buildPanel(); if (document.pointerLockElement) document.exitPointerLock(); showOverlay(null); paused = true; document.getElementById('panel-close').focus(); }
-    else { showOverlay(MP.lobby ? 'room' : 'pause'); lockPointer(); }
+    else { showOverlay(MP.lobby ? 'room' : MP.editing ? 'sedit' : 'pause'); lockPointer(); }
   }
   document.getElementById('panel-close').addEventListener('click', () => togglePanel(false));
   document.getElementById('panel-reset').addEventListener('click', () => {
@@ -1923,12 +1924,40 @@
     else if (on) P.teleport(a.h, { x: a.x, y: a.y + 0.85, z: a.z });
     else if (a.h) { P.remove(a.h); a.h = null; }
   }
+  // ================= 障害物（自分で作ったステージ。種類は js/stages.js） =================
+  const objs = [];
+  function buildObject(k, x, z, r) {
+    const d = SB.Stages.OBJ[k], w = (r ? d.size[2] : d.size[0]) / 2, l = (r ? d.size[0] : d.size[2]) / 2, H = d.size[1];
+    const y = Math.min(world.groundY(x, z - l), world.groundY(x, z + l)), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = r ? Math.PI / 2 : 0;
+    const box = (bw, bh, bd, m, bx, by, bz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), m); o.position.set(bx, by, bz); o.castShadow = o.receiveShadow = true; o.userData.own = true; g.add(o); };
+    if (d.boards) {
+      for (let i = 0; i < 6; i++) box(0.41, 1.75 + (i % 3) * 0.07, 0.1, i % 2 ? M.plank : M.wood, -1.08 + i * 0.432, 0.9, 0);
+      for (const py of [0.55, 1.35]) box(2.6, 0.14, 0.1, M.woodDark, 0, py, 0.1);
+      for (const px of [-0.95, 0.95]) box(0.14, 1.7, 0.14, M.woodDark, px, 0.85, 0.1);
+    } else if (AS) for (const [name, px, py, pz, sw, sh, sd, turn] of d.parts) {
+      const i = AS.info(name), s = AS.size(name), q = [(turn ? sd : sw) / s[0], sh / s[1], (turn ? sw : sd) / s[2]], h = new THREE.Group();
+      const m = AS.mesh(name, { scale: q, parent: h }); m.position.set(-(i.min[0] + i.max[0]) / 2 * q[0], -i.min[1] * q[1], -(i.min[2] + i.max[2]) / 2 * q[2]);
+      h.position.set(px, py, pz); if (turn) h.rotation.y = Math.PI / 2; g.add(h);
+    } else box(d.size[0], H, d.size[2], d.kind === 'wood' ? M.wood : M.stone, 0, H / 2, 0);
+    scene.add(g);
+    const b = { x0: x - w, x1: x + w, z0: z - l, z1: z + l, y0: y, y1: y + H };
+    const h = P.box({ x, y: y + H / 2, z }, null, w, H / 2, l, { motion: 'static', kind: d.kind, friction: 0.8 }); statics.push(h); world.boxes.push(b);
+    let cb = null; // 背の高い物は、カメラがめり込まないようにする
+    if (d.tall) { cb = new THREE.Mesh(new THREE.BoxGeometry(w * 2, H, l * 2), hiddenMat); cb.position.set(x, y + H / 2, z); cb.userData.noPlace = '障害物の上には置けない'; scene.add(cb); cb.updateMatrixWorld(); world.camBlockers.push(cb); }
+    const o = { k, x, z, r: r ? 1 : 0, g, h, b, cb }; objs.push(o); return o;
+  }
+  function removeObject(o) {
+    const i = objs.indexOf(o); if (i < 0) return;
+    objs.splice(i, 1); scene.remove(o.g); P.remove(o.h); statics.splice(statics.indexOf(o.h), 1); world.boxes.splice(world.boxes.indexOf(o.b), 1);
+    o.g.traverse((m) => { if (m.userData.own) m.geometry.dispose(); });
+    if (o.cb) { scene.remove(o.cb); o.cb.geometry.dispose(); world.camBlockers.splice(world.camBlockers.indexOf(o.cb), 1); }
+  }
   // 最初からやり直す。enemies: ステージの敵を出すか / ghost: 主人公の体を持たない（対戦で敵を置く人）
   function resetRun(o) {
     A.reset(); arrows.forEach(removeArrow); arrows.length = 0; worldStuck.length = 0; wobbles.length = 0;
     shield.stuck = []; player.stuckArrows = [];
     hazards.forEach(removeHazard); hazards.length = 0; debris.forEach((d) => { P.remove(d.h); scene.remove(d.mesh); }); debris.length = 0;
-    archers.filter((a) => a.placed).forEach(removeArcher);
+    archers.filter((a) => a.placed).forEach(removeArcher); objs.slice().forEach(removeObject); SB.custom = null;
     archers.forEach((a) => resetArcher(a, o.enemies));
     world.launchersOff = !o.enemies; world.launchers.forEach((l) => { l.timer = 2; l.count = 0; });
     world.checkpoints.forEach((c) => { c.claimed = false; });
@@ -1978,7 +2007,7 @@
   }
   // js/mp.js から使う入口
   SB.Game = {
-    CFG, HEAVY, world, player, view, keys, stats, archers, remotes, TEAM, viewDir, typeOf, shoot, launch, lob, rollTrap, showShot, buildArcher, removeArcher, killArcher, remoteHit, addRemote, removeRemote, setRemote, setRemoteLook, setLook, setLobby, putPlayer,
+    CFG, HEAVY, world, player, view, keys, stats, archers, remotes, objs, buildObject, removeObject, TEAM, viewDir, typeOf, shoot, launch, lob, rollTrap, showShot, buildArcher, removeArcher, killArcher, remoteHit, addRemote, removeRemote, setRemote, setRemoteLook, setLook, setLobby, putPlayer,
     resetRun, lockCfg, background, showOverlay, lockPointer, fmtT, dist3, catapultTarget, updateHUD,
     shieldInfo: () => ({ broken: shield.broken, n: shield.stuck.length, r: shield.r, bash: player.bashT > 0 }),
     isLive: () => started && !cleared,
@@ -2020,7 +2049,7 @@
     SB.booted = true;
     if (MP.ready) MP.ready();
   }
-  document.getElementById('clear-again').addEventListener('click', () => { sessionStorage.removeItem('sb.mode'); location.reload(); });
+  document.getElementById('clear-again').addEventListener('click', () => { if (MP.replay()) return; sessionStorage.removeItem('sb.mode'); location.reload(); });
   requestAnimationFrame(frame);
   boot();
 
